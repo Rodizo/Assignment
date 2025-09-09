@@ -1,0 +1,188 @@
+## **Base URL**
+
+```
+https://app.insightful.io/api/v1
+```
+
+## **Authentication**
+
+All endpoints require:
+
+```
+Authorization: Bearer <token>
+```
+
+---
+
+## **Endpoints**
+
+### 1. **Create Employee**
+
+**POST** `/employee`
+
+**Request Body**
+
+```json
+{
+  "name": "Employee 4",
+  "email": "employee4@gmail.com",
+  "teamId": "wautlmuhdnndn7f",
+  "sharedSettingsId": "waufhwfhb0p41mr"
+}
+```
+
+**Response (201 Created)**
+
+```json
+{
+  "id": "wf8rsovxa8vjq8w",
+  "name": "Employee 4",
+  "email": "employee4@gmail.com",
+  "teamId": "wautlmuhdnndn7f",
+  "sharedSettingsId": "waufhwfhb0p41mr",
+  "accountId": "wmwrbaurf3xddu5",
+  "identifier": "employee4@gmail.com",
+  "type": "personal",
+  "organizationId": "wbtmikjuiimvh3z",
+  "projects": [],
+  "deactivated": 0,
+  "invited": 1592922679686,
+  "createdAt": 1592922679689
+}
+```
+
+---
+
+### 2. **Get Employee by ID**
+
+**GET** `/employee/{id}`
+
+**Response (200 OK)**
+
+```json
+{
+  "id": "wspxwyl3mzilfz5",
+  "email": "employee23@gmail.com",
+  "name": "John Doe",
+  "teamId": "wautlmuhdnndn7f",
+  "sharedSettingsId": "waufhwfhb0p41mr",
+  "accountId": "wtl6qh6ygxbinqj",
+  "identifier": "employee23@gmail.com",
+  "type": "personal",
+  "organizationId": "wbtmikjuiimvh3z",
+  "projects": [],
+  "deactivated": 0,
+  "invited": 1592850492316,
+  "createdAt": 1592850492318
+}
+```
+
+---
+
+### 3. **List All Employees**
+
+**GET** `/employee`
+
+**Response (200 OK)**
+
+```json
+[
+  {
+    "id": "wk59h7b0cq8b1oq",
+    "email": "vxcvxcv@gmail.com",
+    "name": "Employee 2",
+    "teamId": "wautlmuhdnndn7f",
+    "sharedSettingsId": "waufhwfhb0p41mr",
+    "accountId": "wiorozokbvlgxgw",
+    "identifier": "vxcvxcv@gmail.com",
+    "type": "personal",
+    "organizationId": "wbtmikjuiimvh3z",
+    "projects": [
+      "wguwpw8-o6rdcfn",
+      "wdewmdv6xkfryrb"
+    ],
+    "deactivated": 1592853287525,
+    "invited": 1592568754375,
+    "createdAt": 1592568754382
+  }
+]
+```
+
+---
+
+### 4. **Update Employee**
+
+**PUT** `/employee/{id}`
+
+**Request Body**
+
+```json
+{
+  "name": "John Doe",
+  "email": "john.doe@gmail.com",
+  "teamId": "wautlmuhdnndn7f",
+  "title": "HR",
+  "sharedSettingsId": "waufhwfhb0p41mr",
+  "accountId": "wtl6qh6ygxbinqj",
+  "projects": []
+}
+```
+
+**Response (200 OK)**
+
+```json
+{
+  "id": "wspxwyl3mzilfz5",
+  "name": "John Doe",
+  "email": "john.doe@gmail.com",
+  "teamId": "wautlmuhdnndn7f",
+  "title": "HR",
+  "sharedSettingsId": "waufhwfhb0p41mr",
+  "accountId": "wtl6qh6ygxbinqj",
+  "identifier": "john.doe@gmail.com",
+  "type": "personal",
+  "organizationId": "wbtmikjuiimvh3z",
+  "projects": [],
+  "deactivated": 0,
+  "invited": 1592850492316,
+  "createdAt": 1592850492318
+}
+```
+
+**Error Example (404)**
+
+```json
+{
+  "type": "NOT_FOUND",
+  "message": "Not found"
+}
+```
+
+---
+
+### 5. **Deactivate Employee**
+
+**GET** `/employee/deactivate/{id}`
+
+**Response (200 OK)**
+
+```json
+{
+  "id": "wk59h7b0cq8b1oq",
+  "message": "Employee deactivated successfully"
+}
+```
+
+**Error Example (409 Conflict)**
+
+```json
+{
+  "message": "Employee is already deactivated"
+}
+```
+
+---
+
+✅ That covers **Create, Read, Update, List, and Deactivate** (basically full CRUD + deactivate).
+
+Do you want me to now **draft OpenAPI 3.0 (Swagger) spec** for these endpoints so you can plug it directly into Postman / Swagger UI?

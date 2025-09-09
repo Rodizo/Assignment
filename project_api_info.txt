@@ -1,0 +1,235 @@
+## **Project API Design**
+
+### **Base URL**
+
+```
+https://app.insightful.io/api/v1
+```
+
+### **Authorization**
+
+All endpoints require:
+
+```
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+---
+
+## **Endpoints**
+
+### 1. **Create Project**
+
+**POST** `/project`
+
+**Request Body**
+
+```json
+{
+  "name": "Your project name",
+  "description": "Your project description",
+  "employees": [
+    "wk59h7b0cq8b1oq",
+    "w8jt496hid4shz3"
+  ],
+  "statuses": ["To Do", "In progress", "Done"],
+  "priorities": ["low", "medium", "high"],
+  "billable": true,
+  "payroll": {
+    "billRate": 25,
+    "overtimeBillrate": 55
+  }
+}
+```
+
+**Response (201 Created)**
+
+```json
+{
+  "id": "wiotv0ilptz9uqg",
+  "archived": false,
+  "statuses": ["To Do", "In progress", "Done"],
+  "priorities": ["low", "medium", "high"],
+  "billable": true,
+  "payroll": {
+    "billRate": 25,
+    "overtimeBillrate": 55
+  },
+  "name": "Your project name",
+  "description": "Your project description",
+  "employees": ["wk59h7b0cq8b1oq", "w8jt496hid4shz3"],
+  "creatorId": "wuiz-yuxbtr9aul",
+  "organizationId": "wbtmikjuiimvh3z",
+  "teams": ["wautlmuhdnndn7f"],
+  "createdAt": 1592926661681
+}
+```
+
+---
+
+### 2. **Get Project by ID**
+
+**GET** `/project/{id}`
+
+**Response (200 OK)**
+
+```json
+{
+  "id": "wj7qcsinkdn7ugd",
+  "archived": false,
+  "statuses": ["To do", "On hold", "In progress", "Done"],
+  "priorities": ["low", "medium", "high"],
+  "billable": true,
+  "payroll": {
+    "billRate": 1,
+    "overtimeBillRate": 1
+  },
+  "name": "Project 2",
+  "employees": [],
+  "creatorId": "wlaxrvp-a_wznu1",
+  "organizationId": "wbtmikjuiimvh3z",
+  "teams": [],
+  "createdAt": 1592568826171
+}
+```
+
+---
+
+### 3. **List All Projects**
+
+**GET** `/project`
+
+**Response (200 OK)**
+
+```json
+[
+  {
+    "id": "w7wn6lphwsq820i",
+    "archived": false,
+    "statuses": ["To do", "On hold", "In progress", "Done"],
+    "priorities": ["low", "medium", "high"],
+    "billable": true,
+    "payroll": {
+      "billRate": 1,
+      "overtimeBillRate": 1
+    },
+    "name": "Project 1",
+    "employees": [],
+    "creatorId": "wr-sz9z22eojwz9",
+    "organizationId": "wbtmikjuiimvh3z",
+    "teams": [],
+    "createdAt": 1592571902985
+  },
+  {
+    "id": "wj7qcsinkdn7ugd",
+    "archived": false,
+    "statuses": ["To do", "On hold", "In progress", "Done"],
+    "priorities": ["low", "medium", "high"],
+    "billable": true,
+    "payroll": {
+      "billRate": 1,
+      "overtimeBillRate": 1
+    },
+    "name": "Project 2",
+    "employees": [],
+    "creatorId": "wlaxrvp-a_wznu1",
+    "organizationId": "wbtmikjuiimvh3z",
+    "teams": [],
+    "createdAt": 1592568826171
+  }
+]
+```
+
+---
+
+### 4. **Update Project**
+
+**PUT** `/project/{id}`
+
+**Request Body**
+
+```json
+{
+  "id": "wiotv0ilptz9uqg",
+  "name": "New Project name",
+  "description": "New project description",
+  "employees": ["wk59h7b0cq8b1oq"],
+  "statuses": ["To Do", "In progress", "Done"],
+  "priorities": ["low", "medium", "high"],
+  "billable": true,
+  "deadline": 1692926661681,
+  "payroll": {
+    "billRate": 25,
+    "overtimeBillrate": 55
+  },
+  "archived": false,
+  "screenshotSettings": {
+    "screenshotEnabled": false
+  }
+}
+```
+
+**Response (200 OK)**
+
+```json
+{
+  "id": "wiotv0ilptz9uqg",
+  "archived": false,
+  "statuses": ["To Do", "In progress", "Done"],
+  "priorities": ["low", "medium", "high"],
+  "billable": true,
+  "payroll": {
+    "billRate": 25,
+    "overtimeBillrate": 55
+  },
+  "name": "New Project name",
+  "description": "New project description",
+  "employees": ["wk59h7b0cq8b1oq"],
+  "creatorId": "wuiz-yuxbtr9aul",
+  "organizationId": "wbtmikjuiimvh3z",
+  "teams": ["wautlmuhdnndn7f"],
+  "createdAt": 1592926661681
+}
+```
+
+---
+
+### 5. **Delete Project**
+
+**DELETE** `/project/{id}`
+
+**Response (200 OK)**
+
+```json
+{
+  "id": "w7wn6lphwsq820i",
+  "archived": false,
+  "statuses": ["To do", "On hold", "In progress", "Done"],
+  "priorities": ["low", "medium", "high"],
+  "billable": true,
+  "payroll": {
+    "billRate": 1,
+    "overtimeBillRate": 1
+  },
+  "name": "Project 1",
+  "employees": [],
+  "creatorId": "wr-sz9z22eojwz9",
+  "organizationId": "wbtmikjuiimvh3z",
+  "teams": [],
+  "createdAt": 1592571902985
+}
+```
+
+---
+
+✅ So now we have **full CRUD** for Projects:
+
+* **Create** → `POST /project`
+* **Read (by ID + list all)** → `GET /project/{id}`, `GET /project`
+* **Update** → `PUT /project/{id}`
+* **Delete** → `DELETE /project/{id}`
+
+---
+
+Do you also want me to prepare **Swagger / OpenAPI spec** (just like for employees) so you can test both Employees + Projects in a single API doc?

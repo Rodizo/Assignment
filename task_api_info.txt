@@ -1,0 +1,180 @@
+Perfect 👍 Let’s now design the **Task API** the same way we did for Employees and Projects.
+I’ll structure it with **CRUD endpoints, request parameters, and response models**.
+
+---
+
+# **Task API Design**
+
+### **Base URL**
+
+```
+https://app.insightful.io/api/v1
+```
+
+### **Authorization**
+
+All requests require:
+
+```
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+---
+
+## **Endpoints**
+
+---
+
+### 1. **Create Task**
+
+**POST** `/task`
+
+**Request Body**
+
+```json
+{
+  "name": "Your task name",
+  "projectId": "wiotv0ilptz9uqg",
+  "employees": ["wk59h7b0cq8b1oq"],
+  "description": "Your task description",
+  "status": "To Do",
+  "billable": true,
+  "payroll": {
+    "billRate": 1,
+    "overtimeBillRate": 1
+  }
+}
+```
+
+**Response (201 Created)**
+
+```json
+{
+  "id": "ww6sybfoyylxrap",
+  "status": "To Do",
+  "priority": "low",
+  "billable": true,
+  "name": "Your task name",
+  "projectId": "wiotv0ilptz9uqg",
+  "employees": ["wk59h7b0cq8b1oq"],
+  "description": "Your task description",
+  "creatorId": "wuiz-yuxbtr9aul",
+  "organizationId": "wbtmikjuiimvh3z",
+  "teams": ["wautlmuhdnndn7f"],
+  "createdAt": 1592927491659
+}
+```
+
+---
+
+### 2. **Get Task by ID**
+
+**GET** `/task/{id}`
+
+**Response (200 OK)**
+
+```json
+{
+  "id": "w-4xfzgjiv-8jn8",
+  "status": "To Do",
+  "priority": "low",
+  "billable": true,
+  "name": "Your task name 2",
+  "projectId": "wiotv0ilptz9uqg",
+  "employees": ["wk59h7b0cq8b1oq"],
+  "description": "Your task description 2",
+  "creatorId": "wuiz-yuxbtr9aul",
+  "organizationId": "wbtmikjuiimvh3z",
+  "teams": ["wautlmuhdnndn7f"],
+  "createdAt": 1592927582955
+}
+```
+
+---
+
+### 3. **Update Task**
+
+**PUT** `/task/{id}`
+
+**Request Parameters**
+
+| Key          | Format    | Required | Description                            |
+| ------------ | --------- | -------- | -------------------------------------- |
+| name         | string    | optional | The name of task                       |
+| description  | string    | optional | The description of task                |
+| employees\[] | string\[] | optional | IDs of employees assigned to the task  |
+| deadline     | number    | optional | Deadline in milliseconds               |
+| status       | string    | optional | Current status of task                 |
+| labels\[]    | string\[] | optional | Labels for the task                    |
+| priority     | string    | optional | Task priority (e.g. low, medium, high) |
+| billable     | boolean   | optional | Whether the task is billable           |
+
+**Request Body Example**
+
+```json
+{
+  "name": "Your task new name",
+  "employees": ["wk59h7b0cq8b1oq"],
+  "status": "In Progress",
+  "priority": "high",
+  "billable": false
+}
+```
+
+**Response (200 OK)**
+
+```json
+{
+  "id": "ww6sybfoyylxrap",
+  "status": "In Progress",
+  "priority": "high",
+  "billable": false,
+  "name": "Your task new name",
+  "projectId": "wiotv0ilptz9uqg",
+  "employees": ["wk59h7b0cq8b1oq"],
+  "description": "Your task description",
+  "creatorId": "wuiz-yuxbtr9aul",
+  "organizationId": "wbtmikjuiimvh3z",
+  "teams": ["wautlmuhdnndn7f"],
+  "createdAt": 1592927491659
+}
+```
+
+---
+
+### 4. **Delete Task**
+
+**DELETE** `/task/{id}`
+
+**Response (200 OK)**
+
+```json
+{
+  "id": "w-4xfzgjiv-8jn8",
+  "status": "To Do",
+  "priority": "low",
+  "billable": true,
+  "name": "Your task name 2",
+  "projectId": "wiotv0ilptz9uqg",
+  "employees": ["wk59h7b0cq8b1oq"],
+  "description": "Your task description 2",
+  "creatorId": "wuiz-yuxbtr9aul",
+  "organizationId": "wbtmikjuiimvh3z",
+  "teams": ["wautlmuhdnndn7f"],
+  "createdAt": 1592927582955
+}
+```
+
+---
+
+✅ So Task API is now fully designed with:
+
+* **Create** → `POST /task`
+* **Read (by ID)** → `GET /task/{id}`
+* **Update** → `PUT /task/{id}`
+* **Delete** → `DELETE /task/{id}`
+
+---
+
+Do you want me to now **combine Employees, Projects, and Tasks into a single Swagger/OpenAPI spec** so you can plug it into Swagger UI/Postman and test all three together?

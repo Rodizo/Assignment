@@ -1,0 +1,8 @@
+{
+  "buildDate": "2025-09-09T20:10:57Z",
+  "version": "1.0.0",
+  "type": "mock",
+  "platform": "darwin24",
+  "note": "These are mock files for testing the download system",
+  "files": 11
+}
