@@ -1,0 +1,28 @@
+# Alternative Email Providers Configuration
+
+# Option 1: Gmail with App Password (Requires 2FA)
+MAIL_SERVER=smtp.gmail.com
+MAIL_PORT=587
+MAIL_USERNAME=rakshitmandloi@gmail.com
+MAIL_PASSWORD=time ticker
+
+# Option 2: Outlook/Hotmail
+MAIL_SERVER=smtp-mail.outlook.com
+MAIL_PORT=587
+MAIL_USERNAME=your-email@outlook.com
+MAIL_PASSWORD=your-password
+
+# Option 3: Yahoo Mail
+MAIL_SERVER=smtp.mail.yahoo.com
+MAIL_PORT=587
+MAIL_USERNAME=your-email@yahoo.com
+MAIL_PASSWORD=your-app-password
+
+# Option 4: Custom SMTP (like Mailtrap for testing)
+MAIL_SERVER=smtp.mailtrap.io
+MAIL_PORT=2525
+MAIL_USERNAME=your-mailtrap-username
+MAIL_PASSWORD=your-mailtrap-password
+
+# For now, let's test without real emails
+# The system will continue to work in demo mode

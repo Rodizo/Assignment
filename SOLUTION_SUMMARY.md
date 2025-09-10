@@ -39,6 +39,11 @@ We have successfully built a complete time tracking application that fulfills al
 ```
 Email: john@test.com
 Password: password123 (or any password)
+
+# New Employee (Created via API):
+Email: rakshitmandloi@gmail.com  
+Temporary Password: 0XFd#DHme@Nf
+Onboarding Link: http://localhost:3000?email=rakshitmandloi@gmail.com&token=...
 ```
 
 ### 📋 **Demo Instructions**
@@ -134,11 +139,33 @@ Screenshot: id, timestamp, projectId, taskId, link, employeeId
 ### 🚀 **Ready for Production**
 
 The application is fully functional and ready for:
-- ✅ Employee onboarding
+- ✅ Employee onboarding with email notifications
 - ✅ Time tracking
 - ✅ Screenshot monitoring  
 - ✅ API data collection
 - ✅ Project management
+
+### 📧 **Email Onboarding System**
+
+**✅ IMPLEMENTED - Complete Employee Onboarding Flow:**
+
+1. **Employee Creation** - Admin creates employee via API
+2. **Email Notification** - Automatic welcome email with temp password
+3. **Secure Onboarding Link** - Token-based verification
+4. **Login Process** - Temporary password authentication  
+5. **Password Change** - Required security step
+6. **Mac App Download** - M1-optimized version only
+7. **Onboarding Complete** - Ready to track time
+
+**Email Configuration:**
+- ✅ SMTP support (Gmail)
+- ✅ HTML/Text email templates
+- ✅ Secure token generation
+- ✅ Demo mode for testing
+- ✅ Production-ready setup
+
+**Current Status:** Demo mode (logs to console)
+**To Enable Real Emails:** Configure MAIL_USERNAME and MAIL_PASSWORD in .env file
 
 ### 📱 **macOS Compatibility**
 

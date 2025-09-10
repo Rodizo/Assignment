@@ -1,10 +1,12 @@
-from flask import Blueprint, request, jsonify, current_app
+from flask import Blueprint, request, jsonify, current_app, send_file, abort
 from flask_jwt_extended import jwt_required, get_jwt_identity, create_access_token
 from models import db, Employee, Project, Task, TimeEntry, Screenshot
+from email_service import EmailService
 import datetime
 import uuid
 import time
 import json
+import os
 
 api = Blueprint('api', __name__)
 
@@ -13,18 +15,74 @@ api = Blueprint('api', __name__)
 def login():
     data = request.get_json()
     email = data.get('email')
-    password = data.get('password')  # In production, verify password hash
+    password = data.get('password')
     
     employee = Employee.query.filter_by(email=email).first()
     if employee and not employee.deactivated:
-        # For demo purposes, accept any password
-        # In production, verify password: employee.password == hashed_password
-        access_token = create_access_token(identity=employee.id)
+        # Check if using temporary password
+        if employee.temp_password and password == employee.temp_password:
+            access_token = create_access_token(identity=employee.id)
+            return jsonify({
+                'access_token': access_token,
+                'employee': employee.to_dict(),
+                'requires_password_change': True
+            })
+        # Check regular password
+        elif employee.password and password == employee.password:
+            access_token = create_access_token(identity=employee.id)
+            return jsonify({
+                'access_token': access_token,
+                'employee': employee.to_dict(),
+                'requires_password_change': False
+            })
+    return jsonify({'message': 'Invalid credentials or employee not found'}), 401
+
+@api.route('/auth/change-password', methods=['POST'])
+@jwt_required()
+def change_password():
+    data = request.get_json()
+    current_password = data.get('current_password')
+    new_password = data.get('new_password')
+    
+    current_user_id = get_jwt_identity()
+    employee = Employee.query.get(current_user_id)
+    
+    if not employee:
+        return jsonify({'message': 'User not found'}), 404
+    
+    # Verify current password (could be temp or regular password)
+    if (employee.temp_password and current_password == employee.temp_password) or \
+       (employee.password and current_password == employee.password):
+        # Update password
+        employee.password = new_password  # In production, hash this
+        employee.temp_password = None  # Clear temp password
+        employee.password_changed = True
+        db.session.commit()
+        
         return jsonify({
-            'access_token': access_token,
+            'message': 'Password changed successfully',
             'employee': employee.to_dict()
         })
-    return jsonify({'message': 'Invalid credentials or employee not found'}), 401
+    
+    return jsonify({'message': 'Current password is incorrect'}), 400
+
+@api.route('/auth/verify-onboarding-token', methods=['POST'])
+def verify_onboarding_token():
+    data = request.get_json()
+    token = data.get('token')
+    
+    email_service = EmailService(current_app)
+    email = email_service.verify_onboarding_token(token)
+    
+    if email:
+        employee = Employee.query.filter_by(email=email).first()
+        if employee:
+            return jsonify({
+                'valid': True,
+                'employee': employee.to_dict()
+            })
+    
+    return jsonify({'valid': False, 'message': 'Invalid or expired token'}), 400
 
 @api.route('/auth/me', methods=['GET'])
 @jwt_required()
@@ -35,14 +93,56 @@ def get_current_user():
         return jsonify(employee.to_dict())
     return jsonify({'message': 'User not found'}), 404
 
+# Download endpoints
+@api.route('/download/mac-app', methods=['GET'])
+@jwt_required()
+def download_mac_app():
+    try:
+        # Verify user is authenticated
+        current_user_id = get_jwt_identity()
+        employee = Employee.query.get(current_user_id)
+        if not employee:
+            return jsonify({'message': 'User not found'}), 404
+        
+        # Path to the Mac app file
+        downloads_dir = os.path.join(os.path.dirname(__file__), 'downloads')
+        app_file = os.path.join(downloads_dir, 'Time-Tracker-Mac-M1.dmg')
+        
+        # Check if file exists
+        if not os.path.exists(app_file):
+            return jsonify({'message': 'Download file not found'}), 404
+        
+        # Send the file for download
+        return send_file(
+            app_file,
+            as_attachment=True,
+            download_name='Time-Tracker-Mac-M1.dmg',
+            mimetype='application/octet-stream'
+        )
+    except Exception as e:
+        return jsonify({'message': f'Download failed: {str(e)}'}), 500
+
 # Employee endpoints
 @api.route('/employee', methods=['POST'])
 def create_employee():
     data = request.get_json()
+    
+    # Check if employee already exists
+    existing_employee = Employee.query.filter_by(email=data.get('email')).first()
+    if existing_employee:
+        return jsonify({'message': 'Employee with this email already exists'}), 409
+    
+    # Generate temporary password
+    email_service = EmailService(current_app)
+    temp_password = email_service.generate_temp_password()
+    
     new_employee = Employee(
         id=str(uuid.uuid4().hex),
         name=data.get('name'),
         email=data.get('email'),
+        temp_password=temp_password,
+        password_changed=False,
+        onboarding_completed=False,
         teamId=data.get('teamId'),
         sharedSettingsId=data.get('sharedSettingsId'),
         # These fields are in the example response but not the request, so I'll generate them.
@@ -52,9 +152,42 @@ def create_employee():
         organizationId=str(uuid.uuid4().hex),
         projects=data.get('projects', [])
     )
+    
     db.session.add(new_employee)
     db.session.commit()
-    return jsonify(new_employee.to_dict()), 201
+    
+    # Send onboarding email
+    email_sent = email_service.send_onboarding_email(
+        new_employee.name,
+        new_employee.email,
+        temp_password
+    )
+    
+    response_data = new_employee.to_dict()
+    response_data['email_sent'] = email_sent
+    
+    return jsonify(response_data), 201
+
+@api.route('/employee/<id>/complete-onboarding', methods=['POST'])
+@jwt_required()
+def complete_onboarding(id):
+    current_user_id = get_jwt_identity()
+    
+    # Ensure user can only complete their own onboarding
+    if current_user_id != id:
+        return jsonify({'message': 'Unauthorized'}), 403
+    
+    employee = Employee.query.get(id)
+    if not employee:
+        return jsonify({'message': 'Employee not found'}), 404
+    
+    employee.onboarding_completed = True
+    db.session.commit()
+    
+    return jsonify({
+        'message': 'Onboarding completed successfully',
+        'employee': employee.to_dict()
+    })
 
 @api.route('/employee/<id>', methods=['GET'])
 def get_employee(id):
@@ -77,7 +210,9 @@ def update_employee(id):
     employee.name = data.get('name', employee.name)
     employee.email = data.get('email', employee.email)
     employee.teamId = data.get('teamId', employee.teamId)
+    employee.title = data.get('title', employee.title)
     employee.sharedSettingsId = data.get('sharedSettingsId', employee.sharedSettingsId)
+    employee.accountId = data.get('accountId', employee.accountId)
     employee.projects = data.get('projects', employee.projects)
     db.session.commit()
     return jsonify(employee.to_dict())
@@ -155,19 +290,21 @@ def delete_project(id):
 # Task endpoints
 @api.route('/task', methods=['POST'])
 def create_task():
+    """Create task as per API specification"""
     data = request.get_json()
     new_task = Task(
         id=str(uuid.uuid4().hex),
         name=data.get('name'),
         projectId=data.get('projectId'),
-        employees=data.get('employees'),
+        employees=data.get('employees', []),
         description=data.get('description'),
-        status=data.get('status'),
-        billable=data.get('billable'),
+        status=data.get('status', 'To Do'),
+        priority=data.get('priority', 'low'),
+        billable=data.get('billable', True),
         payroll=data.get('payroll'),
         creatorId=str(uuid.uuid4().hex),
         organizationId=str(uuid.uuid4().hex),
-        teams=data.get('teams')
+        teams=data.get('teams', [])
     )
     db.session.add(new_task)
     db.session.commit()
@@ -175,22 +312,44 @@ def create_task():
 
 @api.route('/task/<id>', methods=['GET'])
 def get_task(id):
+    """Get task by ID as per API specification"""
     task = Task.query.get(id)
     if task:
         return jsonify(task.to_dict())
     return jsonify({'type': 'NOT_FOUND', 'message': 'Not found'}), 404
 
+@api.route('/task', methods=['GET'])
+def list_tasks():
+    """List all tasks"""
+    tasks = Task.query.all()
+    return jsonify([task.to_dict() for task in tasks])
+
 @api.route('/task/<id>', methods=['PUT'])
 def update_task(id):
+    """Update task as per API specification"""
     task = Task.query.get(id)
     if not task:
         return jsonify({'type': 'NOT_FOUND', 'message': 'Not found'}), 404
     data = request.get_json()
-    task.name = data.get('name', task.name)
-    task.employees = data.get('employees', task.employees)
-    task.status = data.get('status', task.status)
-    task.priority = data.get('priority', task.priority)
-    task.billable = data.get('billable', task.billable)
+    
+    # Update fields as per API spec
+    if 'name' in data:
+        task.name = data['name']
+    if 'description' in data:
+        task.description = data['description']
+    if 'employees' in data:
+        task.employees = data['employees']
+    if 'deadline' in data:
+        task.deadline = data['deadline']
+    if 'status' in data:
+        task.status = data['status']
+    if 'labels' in data:
+        task.labels = data['labels']
+    if 'priority' in data:
+        task.priority = data['priority']
+    if 'billable' in data:
+        task.billable = data['billable']
+    
     db.session.commit()
     return jsonify(task.to_dict())
 
@@ -363,47 +522,89 @@ def get_employee_projects(employee_id):
     return jsonify(result)
 
 @api.route('/analytics/window', methods=['GET'])
-@jwt_required()
-def get_window():
-    current_user_id = get_jwt_identity()
+def get_analytics_window():
+    """Get window analytics as per API specification"""
     start = request.args.get('start', type=int)
     end = request.args.get('end', type=int)
+    timezone = request.args.get('timezone')
+    employeeId = request.args.get('employeeId')
+    teamId = request.args.get('teamId')
+    projectId = request.args.get('projectId')
+    taskId = request.args.get('taskId')
+    shiftId = request.args.get('shiftId')
     
-    # Filter by current employee
-    query = TimeEntry.query.filter_by(employeeId=current_user_id)
+    if not start or not end:
+        return jsonify({'error': 'start and end timestamps are required'}), 400
+    
+    query = TimeEntry.query
+    
+    # Apply filters
     if start:
         query = query.filter(TimeEntry.start >= start)
     if end:
         query = query.filter(TimeEntry.end <= end)
+    if employeeId:
+        query = query.filter(TimeEntry.employeeId == employeeId)
+    if teamId:
+        query = query.filter(TimeEntry.teamId == teamId)
+    if projectId:
+        query = query.filter(TimeEntry.projectId == projectId)
+    if taskId:
+        query = query.filter(TimeEntry.taskId == taskId)
+    if shiftId:
+        query = query.filter(TimeEntry.shiftId == shiftId)
+        
     time_entries = query.all()
-    
-    print(f"Found {len(time_entries)} time entries for employee {current_user_id}")
     return jsonify([time_entry.to_dict() for time_entry in time_entries])
 
 @api.route('/analytics/project-time', methods=['GET'])
-@jwt_required()
 def get_project_time():
-    current_user_id = get_jwt_identity()
+    """Get project time analytics with income calculations"""
     start = request.args.get('start', type=int)
     end = request.args.get('end', type=int)
+    timezone = request.args.get('timezone')
+    employeeId = request.args.get('employeeId')
+    teamId = request.args.get('teamId')
+    projectId = request.args.get('projectId')
+    taskId = request.args.get('taskId')
+    shiftId = request.args.get('shiftId')
     
-    # Filter by current employee
-    query = db.session.query(TimeEntry.projectId, db.func.sum(TimeEntry.end - TimeEntry.start).label('time')).filter_by(employeeId=current_user_id).group_by(TimeEntry.projectId)
-    if start:
-        query = query.filter(TimeEntry.start >= start)
-    if end:
-        query = query.filter(TimeEntry.end <= end)
-    project_times = query.all()
-    return jsonify([{'id': pt[0], 'time': pt[1]} for pt in project_times])
+    if not start or not end:
+        return jsonify({'error': 'start and end timestamps are required'}), 400
+    
+    # Build query with filters
+    query = db.session.query(
+        TimeEntry.projectId,
+        db.func.sum((TimeEntry.end - TimeEntry.start) * TimeEntry.billRate / 3600000).label('income')
+    ).filter(TimeEntry.start >= start, TimeEntry.end <= end)
+    
+    if employeeId:
+        query = query.filter(TimeEntry.employeeId == employeeId)
+    if teamId:
+        query = query.filter(TimeEntry.teamId == teamId)
+    if projectId:
+        query = query.filter(TimeEntry.projectId == projectId)
+    if taskId:
+        query = query.filter(TimeEntry.taskId == taskId)
+    if shiftId:
+        query = query.filter(TimeEntry.shiftId == shiftId)
+        
+    project_times = query.group_by(TimeEntry.projectId).all()
+    
+    # Return income values as per API spec
+    return jsonify([{'income': float(pt.income) if pt.income else 0} for pt in project_times])
 
 @api.route('/analytics/screenshot', methods=['GET'])
 @jwt_required()
 def get_screenshot():
+    """Get screenshots as per API specification"""
     current_user_id = get_jwt_identity()
     start = request.args.get('start', type=int)
     end = request.args.get('end', type=int)
     
-    # Filter by current employee
+    if not start or not end:
+        return jsonify({'error': 'start and end timestamps are required'}), 400
+    
     query = Screenshot.query.filter_by(employeeId=current_user_id)
     if start:
         query = query.filter(Screenshot.timestamp >= start)
@@ -411,7 +612,6 @@ def get_screenshot():
         query = query.filter(Screenshot.timestamp <= end)
     screenshots = query.all()
     
-    print(f"Found {len(screenshots)} screenshots for employee {current_user_id}")
     return jsonify([screenshot.to_dict() for screenshot in screenshots])
 
 @api.route('/analytics/screenshot/<id>', methods=['DELETE'])
@@ -424,27 +624,60 @@ def delete_screenshot(id):
     return jsonify(screenshot.to_dict())
 
 @api.route('/analytics/screenshot-paginate', methods=['GET'])
-@jwt_required()
 def get_screenshot_paginate():
-    current_user_id = get_jwt_identity()
+    """Get paginated screenshots as per API specification"""
     start = request.args.get('start', type=int)
     end = request.args.get('end', type=int)
-    page = request.args.get('page', 1, type=int)
-    per_page = request.args.get('per_page', 10, type=int)
+    timezone = request.args.get('timezone')
+    taskId = request.args.get('taskId')
+    shiftId = request.args.get('shiftId')
+    projectId = request.args.get('projectId')
+    sortBy = request.args.get('sortBy')
+    limit = request.args.get('limit', 10000, type=int)
+    next_token = request.args.get('next')
     
-    # Filter by current employee
-    query = Screenshot.query.filter_by(employeeId=current_user_id)
+    if not start or not end:
+        return jsonify({'error': 'start and end timestamps are required'}), 400
+    
+    query = Screenshot.query
+    
+    # Apply filters
     if start:
         query = query.filter(Screenshot.timestamp >= start)
     if end:
         query = query.filter(Screenshot.timestamp <= end)
-    paginated_screenshots = query.paginate(page, per_page, error_out=False)
-    screenshots = paginated_screenshots.items
+    if taskId:
+        # Handle comma-separated IDs
+        task_ids = taskId.split(',')
+        query = query.filter(Screenshot.taskId.in_(task_ids))
+    if shiftId:
+        shift_ids = shiftId.split(',')
+        query = query.filter(Screenshot.shiftId.in_(shift_ids))
+    if projectId:
+        project_ids = projectId.split(',')
+        query = query.filter(Screenshot.projectId.in_(project_ids))
+    
+    # Apply limit
+    screenshots = query.limit(limit).all()
+    
+    # Format response as per API spec with link fields
+    data = []
+    for screenshot in screenshots:
+        data.append({'link': screenshot.link or ''})
+    
+    # Generate next token (simplified version)
+    next_value = None
+    if len(screenshots) >= limit:
+        import base64
+        next_data = {
+            'params': {'start': str(start), 'end': str(end)},
+            'searchAfter': [screenshots[-1].timestamp, screenshots[-1].id]
+        }
+        next_value = base64.b64encode(str(next_data).encode()).decode()
+    
     return jsonify({
-        'data': [screenshot.to_dict() for screenshot in screenshots],
-        'total': paginated_screenshots.total,
-        'pages': paginated_screenshots.pages,
-        'current_page': page
+        'data': data,
+        'next': next_value
     })
 
 # Download endpoints
@@ -518,9 +751,13 @@ def get_download_info():
         }
     })
 
-@api.route('/downloads/track', methods=['POST'])
+@api.route('/downloads/track', methods=['POST', 'GET'])
 def track_download():
     """Track download analytics"""
+    if request.method == 'GET':
+        # Handle GET request for download tracking
+        return jsonify({'message': 'Download tracking endpoint is active'})
+    
     data = request.get_json()
     platform = data.get('platform')
     arch = data.get('arch')

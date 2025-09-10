@@ -1,368 +1,170 @@
 import React, { useState, useEffect } from 'react';
 import './DownloadPage.css';
 
-const DownloadPage = ({ onBack }) => {
-  const [userPlatform, setUserPlatform] = useState('');
-  const [downloadLinks, setDownloadLinks] = useState({});
-  const [loading, setLoading] = useState(false);
+const DownloadPage = ({ employee, onComplete, loading, error }) => {
+  const [downloadStarted, setDownloadStarted] = useState(false);
+  const [systemCompatible, setSystemCompatible] = useState(true);
 
   useEffect(() => {
-    // Detect user's platform
-    const platform = detectPlatform();
-    setUserPlatform(platform);
-    
-    // Set download links (you'll need to update these with your actual download URLs)
-    setDownloadLinks({
-      mac: {
-        intel: 'http://localhost:5001/api/v1/downloads/Time-Tracker-1.0.0-x64.dmg',
-        apple: 'http://localhost:5001/api/v1/downloads/Time-Tracker-1.0.0-arm64.dmg',
-        zip: 'http://localhost:5001/api/v1/downloads/Time-Tracker-1.0.0-mac-x64.zip'
-      },
-      windows: {
-        x64: 'http://localhost:5001/api/v1/downloads/Time-Tracker-Setup-1.0.0-x64.exe',
-        x32: 'http://localhost:5001/api/v1/downloads/Time-Tracker-Setup-1.0.0-ia32.exe',
-        zip: 'http://localhost:5001/api/v1/downloads/Time-Tracker-1.0.0-win-x64.zip'
-      },
-      linux: {
-        appimage: 'http://localhost:5001/api/v1/downloads/Time-Tracker-1.0.0-x86_64.AppImage',
-        deb: 'http://localhost:5001/api/v1/downloads/Time-Tracker-1.0.0-amd64.deb',
-        rpm: 'http://localhost:5001/api/v1/downloads/Time-Tracker-1.0.0-x86_64.rpm'
-      }
-    });
+    // Check if user is on Mac
+    const userAgent = navigator.userAgent.toLowerCase();
+    const isMac = userAgent.includes('mac');
+    setSystemCompatible(isMac);
   }, []);
 
-  const detectPlatform = () => {
-    const userAgent = navigator.userAgent.toLowerCase();
-    if (userAgent.includes('mac')) return 'mac';
-    if (userAgent.includes('win')) return 'windows';
-    if (userAgent.includes('linux')) return 'linux';
-    return 'unknown';
-  };
-
-  const getRecommendedDownload = () => {
-    switch (userPlatform) {
-      case 'mac':
-        // Detect Apple Silicon vs Intel
-        const isAppleSilicon = navigator.userAgent.includes('Mac') && 
-                              (navigator.userAgent.includes('arm') || 
-                               navigator.userAgent.includes('Apple'));
-        return {
-          name: isAppleSilicon ? 'macOS (Apple Silicon)' : 'macOS (Intel)',
-          url: isAppleSilicon ? downloadLinks.mac?.apple : downloadLinks.mac?.intel,
-          size: '~80 MB',
-          format: 'DMG'
-        };
-      case 'windows':
-        return {
-          name: 'Windows (64-bit)',
-          url: downloadLinks.windows?.x64,
-          size: '~85 MB',
-          format: 'EXE Installer'
-        };
-      case 'linux':
-        return {
-          name: 'Linux (AppImage)',
-          url: downloadLinks.linux?.appimage,
-          size: '~90 MB',
-          format: 'AppImage'
-        };
-      default:
-        return null;
+  const handleDownload = async () => {
+    if (!systemCompatible) {
+      alert('This app is only available for Mac with Apple Silicon (M1/M2) processors.');
+      return;
     }
-  };
 
-  const handleDownload = async (url, filename) => {
-    setLoading(true);
+    setDownloadStarted(true);
+    
     try {
-      // For external URLs, directly open in new tab to trigger download
-      if (url.startsWith('http')) {
-        window.open(url, '_blank');
-      } else {
-        // Create a temporary link to trigger download
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = filename || '';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-      }
+      // Get the JWT token from localStorage
+      const token = localStorage.getItem('access_token');
       
-      // Track download analytics if needed
-      console.log(`Download started: ${filename}`);
-      
-      // Optional: Track download on backend
-      try {
-        await fetch('http://localhost:5001/api/v1/downloads/track', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            platform: filename?.includes('mac') ? 'mac' : filename?.includes('win') ? 'windows' : 'linux',
-            filename: filename,
-            url: url
-          })
-        });
-      } catch (trackError) {
-        console.log('Failed to track download:', trackError);
+      const response = await fetch('http://localhost:5001/api/v1/download/mac-app', {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error('Download failed');
       }
+
+      // Create blob from response
+      const blob = await response.blob();
+      
+      // Create download link
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.style.display = 'none';
+      a.href = url;
+      a.download = 'Time-Tracker-Mac-M1.dmg';
+      
+      // Trigger download
+      document.body.appendChild(a);
+      a.click();
+      
+      // Cleanup
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
       
     } catch (error) {
-      console.error('Download failed:', error);
+      console.error('Download error:', error);
       alert('Download failed. Please try again or contact support.');
-    } finally {
-      setLoading(false);
+      setDownloadStarted(false);
     }
   };
 
-  const recommendedDownload = getRecommendedDownload();
+  const handleCompleteOnboarding = () => {
+    onComplete();
+  };
 
   return (
     <div className="download-page">
-      <div className="download-container">
-        {onBack && (
-          <div className="back-navigation">
-            <button onClick={onBack} className="back-button">
-              ← Back to Home
-            </button>
-          </div>
-        )}
-        <div className="download-hero">
-          <h1>Download Time Tracker</h1>
-          <p>
-            Take your productivity to the next level with our desktop application.
-            Track time, monitor activities, and boost your productivity across all your projects.
-          </p>
+      <div className="card">
+        <h2>Download Time Tracker</h2>
+        <p>You're almost ready! Download the Time Tracker app to start tracking your time.</p>
+        
+        <div className="employee-info">
+          <p><strong>Welcome, {employee?.name}!</strong></p>
+          <p>Your account is now set up and ready to use.</p>
         </div>
 
-        {/* Recommended Download */}
-        {recommendedDownload && (
-          <div className="recommended-download">
-            <h2>Recommended for your system</h2>
-            <div className="download-card primary">
-              <div className="download-info">
-                <h3>{recommendedDownload.name}</h3>
-                <div className="download-details">
-                  <span className="size">{recommendedDownload.size}</span>
-                  <span className="format">{recommendedDownload.format}</span>
-                </div>
-              </div>
-              <button 
-                className="download-btn primary"
-                onClick={() => handleDownload(recommendedDownload.url, `time-tracker-${userPlatform}`)}
-                disabled={loading}
-              >
-                {loading ? 'Downloading...' : 'Download Now'}
-              </button>
-            </div>
+        {error && <div className="error-message">{error}</div>}
+
+        {!systemCompatible && (
+          <div className="warning-message">
+            <h3>⚠️ System Requirements</h3>
+            <p>The Time Tracker app is currently only available for Mac computers with Apple Silicon (M1/M2) processors.</p>
+            <p>If you're using a different system, please contact your administrator for alternative options.</p>
           </div>
         )}
 
-        {/* All Downloads */}
-        <div className="all-downloads">
-          <h2>All Downloads</h2>
-          
-          {/* macOS Downloads */}
-          <div className="platform-section">
-            <h3>🍎 macOS</h3>
-            <div className="download-options">
-              <div className="download-card">
-                <div className="download-info">
-                  <h4>macOS (Apple Silicon)</h4>
-                  <span className="compatibility">For M1, M2, M3 Macs</span>
-                </div>
-                <div className="download-actions">
-                  <button 
-                    className="download-btn"
-                    onClick={() => handleDownload(downloadLinks.mac?.apple, 'time-tracker-macos-arm64.dmg')}
-                  >
-                    DMG
-                  </button>
-                  <button 
-                    className="download-btn secondary"
-                    onClick={() => handleDownload(downloadLinks.mac?.zip, 'time-tracker-macos-arm64.zip')}
-                  >
-                    ZIP
-                  </button>
+        {systemCompatible && (
+          <>
+            <div className="download-section">
+              <div className="app-info">
+                <div className="app-icon">📱</div>
+                <div className="app-details">
+                  <h3>Time Tracker for Mac</h3>
+                  <p><strong>Version:</strong> 1.0.0</p>
+                  <p><strong>Platform:</strong> Mac (Apple Silicon M1/M2)</p>
+                  <p><strong>Size:</strong> ~80 MB</p>
+                  <p><strong>Format:</strong> DMG Installer</p>
                 </div>
               </div>
-              
-              <div className="download-card">
-                <div className="download-info">
-                  <h4>macOS (Intel)</h4>
-                  <span className="compatibility">For Intel-based Macs</span>
-                </div>
-                <div className="download-actions">
-                  <button 
-                    className="download-btn"
-                    onClick={() => handleDownload(downloadLinks.mac?.intel, 'time-tracker-macos-x64.dmg')}
-                  >
-                    DMG
-                  </button>
-                  <button 
-                    className="download-btn secondary"
-                    onClick={() => handleDownload(downloadLinks.mac?.zip, 'time-tracker-macos-x64.zip')}
-                  >
-                    ZIP
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
 
-          {/* Windows Downloads */}
-          <div className="platform-section">
-            <h3>🪟 Windows</h3>
-            <div className="download-options">
-              <div className="download-card">
-                <div className="download-info">
-                  <h4>Windows (64-bit)</h4>
-                  <span className="compatibility">Recommended for most users</span>
+              {!downloadStarted ? (
+                <button 
+                  onClick={handleDownload}
+                  className="btn btn-primary download-btn"
+                  disabled={loading}
+                >
+                  📥 Download for Mac M1/M2
+                </button>
+              ) : (
+                <div className="download-success">
+                  <div className="success-icon">✅</div>
+                  <p><strong>Download Started!</strong></p>
+                  <p>The Time Tracker app is downloading to your Downloads folder.</p>
                 </div>
-                <div className="download-actions">
-                  <button 
-                    className="download-btn"
-                    onClick={() => handleDownload(downloadLinks.windows?.x64, 'time-tracker-windows-x64.exe')}
-                  >
-                    Installer
-                  </button>
-                  <button 
-                    className="download-btn secondary"
-                    onClick={() => handleDownload(downloadLinks.windows?.zip, 'time-tracker-windows-x64.zip')}
-                  >
-                    ZIP
-                  </button>
-                </div>
-              </div>
-              
-              <div className="download-card">
-                <div className="download-info">
-                  <h4>Windows (32-bit)</h4>
-                  <span className="compatibility">For older systems</span>
-                </div>
-                <div className="download-actions">
-                  <button 
-                    className="download-btn"
-                    onClick={() => handleDownload(downloadLinks.windows?.x32, 'time-tracker-windows-x32.exe')}
-                  >
-                    Installer
-                  </button>
-                </div>
-              </div>
+              )}
             </div>
-          </div>
 
-          {/* Linux Downloads */}
-          <div className="platform-section">
-            <h3>🐧 Linux</h3>
-            <div className="download-options">
-              <div className="download-card">
-                <div className="download-info">
-                  <h4>AppImage (Universal)</h4>
-                  <span className="compatibility">Works on all distributions</span>
-                </div>
-                <div className="download-actions">
-                  <button 
-                    className="download-btn"
-                    onClick={() => handleDownload(downloadLinks.linux?.appimage, 'time-tracker-linux.AppImage')}
-                  >
-                    AppImage
-                  </button>
-                </div>
-              </div>
-              
-              <div className="download-card">
-                <div className="download-info">
-                  <h4>Debian/Ubuntu</h4>
-                  <span className="compatibility">.deb package</span>
-                </div>
-                <div className="download-actions">
-                  <button 
-                    className="download-btn"
-                    onClick={() => handleDownload(downloadLinks.linux?.deb, 'time-tracker-linux.deb')}
-                  >
-                    DEB
-                  </button>
-                </div>
-              </div>
-              
-              <div className="download-card">
-                <div className="download-info">
-                  <h4>Red Hat/Fedora</h4>
-                  <span className="compatibility">.rpm package</span>
-                </div>
-                <div className="download-actions">
-                  <button 
-                    className="download-btn"
-                    onClick={() => handleDownload(downloadLinks.linux?.rpm, 'time-tracker-linux.rpm')}
-                  >
-                    RPM
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+            {downloadStarted && (
+              <div className="installation-instructions">
+                <h3>Installation Instructions</h3>
+                <ol>
+                  <li>Open the downloaded <code>Time-Tracker-Mac-M1.dmg</code> file</li>
+                  <li>Drag the Time Tracker app to your Applications folder</li>
+                  <li>Open the app from your Applications folder</li>
+                  <li>If prompted about security, go to System Preferences → Security & Privacy and click "Open Anyway"</li>
+                  <li>Log in with your email and new password</li>
+                </ol>
 
-        {/* System Requirements */}
-        <div className="system-requirements">
-          <h2>System Requirements</h2>
-          <div className="requirements-grid">
-            <div className="requirement-card">
-              <h4>🍎 macOS</h4>
-              <ul>
-                <li>macOS 10.14 or later</li>
-                <li>64-bit processor</li>
-                <li>4 GB RAM minimum</li>
-                <li>100 MB free disk space</li>
-              </ul>
-            </div>
-            <div className="requirement-card">
-              <h4>🪟 Windows</h4>
-              <ul>
-                <li>Windows 10 or later</li>
-                <li>64-bit or 32-bit processor</li>
-                <li>4 GB RAM minimum</li>
-                <li>100 MB free disk space</li>
-              </ul>
-            </div>
-            <div className="requirement-card">
-              <h4>🐧 Linux</h4>
-              <ul>
-                <li>Ubuntu 18.04+ / Similar</li>
-                <li>64-bit processor</li>
-                <li>4 GB RAM minimum</li>
-                <li>100 MB free disk space</li>
-              </ul>
-            </div>
-          </div>
-        </div>
+                <div className="system-requirements">
+                  <h4>System Requirements</h4>
+                  <ul>
+                    <li>macOS 11.0 (Big Sur) or later</li>
+                    <li>Apple Silicon (M1/M2) processor</li>
+                    <li>At least 200 MB of free disk space</li>
+                    <li>Internet connection for login and sync</li>
+                  </ul>
+                </div>
 
-        {/* Features */}
-        <div className="features-section">
-          <h2>What's Included</h2>
-          <div className="features-grid">
-            <div className="feature-item">
-              <span className="feature-icon">⏱️</span>
-              <h4>Time Tracking</h4>
-              <p>Automatic and manual time tracking with project and task organization</p>
-            </div>
-            <div className="feature-item">
-              <span className="feature-icon">📸</span>
-              <h4>Screenshot Monitoring</h4>
-              <p>Optional screenshot capture to monitor productivity and activities</p>
-            </div>
-            <div className="feature-item">
-              <span className="feature-icon">📊</span>
-              <h4>Analytics & Reports</h4>
-              <p>Detailed insights into your time usage and productivity patterns</p>
-            </div>
-            <div className="feature-item">
-              <span className="feature-icon">🔒</span>
-              <h4>Secure & Private</h4>
-              <p>Your data stays secure with local storage and encrypted communications</p>
-            </div>
-          </div>
+                <div className="login-credentials">
+                  <h4>Your Login Credentials</h4>
+                  <div className="credentials-box">
+                    <p><strong>Email:</strong> {employee?.email}</p>
+                    <p><strong>Password:</strong> Your new password (the one you just set)</p>
+                  </div>
+                </div>
+
+                <button 
+                  onClick={handleCompleteOnboarding}
+                  className="btn btn-success"
+                  disabled={loading}
+                >
+                  {loading ? 'Completing...' : 'Complete Onboarding'}
+                </button>
+              </div>
+            )}
+          </>
+        )}
+
+        <div className="help-section">
+          <h3>Need Help?</h3>
+          <ul>
+            <li>Having trouble downloading? Try refreshing the page and downloading again</li>
+            <li>Installation issues? Check our <a href="#" onClick={(e) => e.preventDefault()}>installation guide</a></li>
+            <li>Can't log in to the app? Make sure you're using your new password</li>
+            <li>Still need help? Contact your administrator</li>
+          </ul>
         </div>
       </div>
     </div>

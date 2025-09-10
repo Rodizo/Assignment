@@ -8,7 +8,11 @@ class Employee(db.Model):
     name = db.Column(db.String(100), nullable=False)
     email = db.Column(db.String(100), unique=True, nullable=False)
     password = db.Column(db.String(200))  # In production, hash this
+    temp_password = db.Column(db.String(200))  # Temporary password for onboarding
+    password_changed = db.Column(db.Boolean, default=False)  # Track if user changed password
+    onboarding_completed = db.Column(db.Boolean, default=False)  # Track onboarding status
     teamId = db.Column(db.String)
+    title = db.Column(db.String)
     sharedSettingsId = db.Column(db.String)
     accountId = db.Column(db.String)
     identifier = db.Column(db.String)
@@ -20,7 +24,7 @@ class Employee(db.Model):
     createdAt = db.Column(db.DateTime, default=datetime.datetime.utcnow)
 
     def to_dict(self):
-        return {
+        result = {
             'id': self.id,
             'name': self.name,
             'email': self.email,
@@ -30,11 +34,16 @@ class Employee(db.Model):
             'identifier': self.identifier,
             'type': self.type,
             'organizationId': self.organizationId,
-            'projects': self.projects,
-            'deactivated': self.deactivated.isoformat() if self.deactivated else 0,
+            'projects': self.projects or [],
+            'deactivated': int(self.deactivated.timestamp() * 1000) if self.deactivated else 0,
             'invited': int(self.invited.timestamp() * 1000) if self.invited else None,
-            'createdAt': int(self.createdAt.timestamp() * 1000) if self.createdAt else None
+            'createdAt': int(self.createdAt.timestamp() * 1000) if self.createdAt else None,
+            'password_changed': self.password_changed,
+            'onboarding_completed': self.onboarding_completed
         }
+        if self.title:
+            result['title'] = self.title
+        return result
 
 class Project(db.Model):
     id = db.Column(db.String, primary_key=True)
@@ -75,30 +84,38 @@ class Task(db.Model):
     employees = db.Column(db.JSON)
     description = db.Column(db.String)
     status = db.Column(db.String)
-    priority = db.Column(db.String)
+    priority = db.Column(db.String, default='low')
     billable = db.Column(db.Boolean)
     payroll = db.Column(db.JSON)
+    deadline = db.Column(db.BigInteger)
+    labels = db.Column(db.JSON)
     creatorId = db.Column(db.String)
     organizationId = db.Column(db.String)
     teams = db.Column(db.JSON)
     createdAt = db.Column(db.DateTime, default=datetime.datetime.utcnow)
 
     def to_dict(self):
-        return {
+        result = {
             'id': self.id,
             'name': self.name,
             'projectId': self.projectId,
-            'employees': self.employees,
+            'employees': self.employees or [],
             'description': self.description,
             'status': self.status,
-            'priority': self.priority,
+            'priority': self.priority or 'low',
             'billable': self.billable,
-            'payroll': self.payroll,
             'creatorId': self.creatorId,
             'organizationId': self.organizationId,
-            'teams': self.teams,
+            'teams': self.teams or [],
             'createdAt': int(self.createdAt.timestamp() * 1000) if self.createdAt else None
         }
+        if self.payroll:
+            result['payroll'] = self.payroll
+        if self.deadline:
+            result['deadline'] = self.deadline
+        if self.labels:
+            result['labels'] = self.labels
+        return result
 
 class TimeEntry(db.Model):
     id = db.Column(db.String, primary_key=True)
